@@ -11,7 +11,6 @@ def asegurar_carpeta_reportes():
     if not os.path.exists(CARPETA_REPORTES):
         os.makedirs(CARPETA_REPORTES)
 
-
 def cargar_estudiantes():
     ruta = input("Ingrese la ruta de estudiantes.lfp: ").strip()
     try:
@@ -89,6 +88,107 @@ def cargar_notas():
         print("Error: Nota y año deben ser valores numéricos.")
 
 
+def guardar_html(nombre_archivo, titulo, encabezados, filas):
+    asegurar_carpeta_reportes()
+    ruta_salida = os.path.join(CARPETA_REPORTES, nombre_archivo)
+    
+    ths = "".join(f"<th>{h}</th>" for h in encabezados)
+    trs = ""
+    for fila in filas:
+        tds = "".join(f"<td>{celda}</td>" for celda in fila)
+        trs += f"<tr>{tds}</tr>\n"
+
+    html = f"""<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>{titulo}</title>
+    <style>
+        body {{ font-family: 'Segoe UI', Arial, sans-serif; margin: 40px; background-color: #f4f6f9; }}
+        h1 {{ color: #1a365d; border-bottom: 2px solid #2b6cb0; padding-bottom: 10px; }}
+        table {{ width: 100%; border-collapse: collapse; background: white; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }}
+        th, td {{ border: 1px solid #cbd5e0; padding: 12px; text-align: left; }}
+        th {{ background-color: #2b6cb0; color: white; }}
+        tr:nth-child(even) {{ background-color: #f7fafc; }}
+    </style>
+</head>
+<body>
+    <h1>{titulo}</h1>
+    <table>
+        <thead><tr>{ths}</tr></thead>
+        <tbody>{trs}</tbody>
+    </table>
+</body>
+</html>"""
+
+    with open(ruta_salida, "w", encoding="utf-8") as f:
+        f.write(html)
+    print(f"-> Reporte generado exitosamente en: {ruta_salida}")
+
+
+def reporte_1_estadisticas_curso():
+    if not cursos or not notas:
+        print("Error: Primero debe cargar los archivos de cursos y notas (opciones 2 y 3).")
+        return
+
+    filas = []
+    for codigo, info in cursos.items():
+        calificaciones = [n["nota"] for n in notas if n["codigo_curso"] == codigo]
+        cantidad = len(calificaciones)
+        if cantidad == 0:
+            continue
+        
+        promedio = sum(calificaciones) / cantidad
+        nota_max = max(calificaciones)
+        nota_min = min(calificaciones)
+        
+        varianza = sum((x - promedio) ** 2 for x in calificaciones) / cantidad
+        desv_est = math.sqrt(varianza)
+        
+        ordenadas = sorted(calificaciones)
+        mitad = cantidad // 2
+        if cantidad % 2 == 0:
+            mediana = (ordenadas[mitad - 1] + ordenadas[mitad]) / 2
+        else:
+            mediana = ordenadas[mitad]
+
+        filas.append([
+            info["nombre"], cantidad, f"{promedio:.2f}",
+            f"{nota_max:.2f}", f"{nota_min:.2f}",
+            f"{desv_est:.2f}", f"{mediana:.2f}"
+        ])
+
+    encabezados = ["Curso", "Estudiantes", "Promedio", "Nota Máxima", "Nota Mínima", "Desviación Estándar", "Mediana"]
+    guardar_html("reporte1_estadisticas_curso.html", "Estadísticas Generales por Curso", encabezados, filas)
+
+def reporte_2_rendimiento_estudiante():
+    if not estudiantes or not cursos or not notas:
+        print("Error: Primero debe cargar los tres archivos (opciones 1, 2 y 3).")
+        return
+
+    filas = []
+    for carnet, info in estudiantes.items():
+        notas_est = [n for n in notas if n["carnet"] == carnet]
+        if not notas_est:
+            continue
+        
+        promedio = sum(n["nota"] for n in notas_est) / len(notas_est)
+        aprobados = [n for n in notas_est if n["nota"] >= 61]
+        reprobados = [n for n in notas_est if n["nota"] < 61]
+        
+        cursos_aprobados_unicos = set(n["codigo_curso"] for n in aprobados)
+        creditos = sum(cursos[c]["creditos"] for c in cursos_aprobados_unicos if c in cursos)
+
+        nombre_completo = f"{info['nombre']} {info['apellido']}"
+        filas.append([
+            nombre_completo, carnet, f"{promedio:.2f}",
+            len(aprobados), len(reprobados), creditos
+        ])
+
+    encabezados = ["Nombre Completo", "Carnet", "Promedio General", "Cursos Aprobados", "Cursos Reprobados", "Créditos Acumulados"]
+    guardar_html("reporte2_rendimiento_estudiante.html", "Rendimiento por Estudiante", encabezados, filas)
+
+
 def menu():
     while True:
         print("\n=== SISTEMA DE ANÁLISIS ACADÉMICO ===")
@@ -110,9 +210,9 @@ def menu():
         elif opcion == "3":
             cargar_notas()
         elif opcion == "4":
-            print("-> Reporte 1 pendiente...")
+            reporte_1_estadisticas_curso()
         elif opcion == "5":
-            print("-> Reporte 2 pendiente...")
+            reporte_2_rendimiento_estudiante()
         elif opcion == "6":
             print("-> Reporte 3 pendiente...")
         elif opcion == "7":
