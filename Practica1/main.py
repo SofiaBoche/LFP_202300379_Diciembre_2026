@@ -11,6 +11,7 @@ def asegurar_carpeta_reportes():
     if not os.path.exists(CARPETA_REPORTES):
         os.makedirs(CARPETA_REPORTES)
 
+
 def cargar_estudiantes():
     ruta = input("Ingrese la ruta de estudiantes.lfp: ").strip()
     try:
@@ -75,8 +76,8 @@ def cargar_notas():
                     print(f"Línea {num} ignorada: formato inválido.")
                     continue
                 notas.append({
-                    "codigo_curso": campos[0].strip(),
-                    "carnet": campos[1].strip(),
+                    "carnet": campos[0].strip(),
+                    "codigo_curso": campos[1].strip(),
                     "nota": float(campos[2].strip()),
                     "ciclo": campos[3].strip(),
                     "anio": int(campos[4].strip())
@@ -104,27 +105,72 @@ def guardar_html(nombre_archivo, titulo, encabezados, filas):
     <meta charset="UTF-8">
     <title>{titulo}</title>
     <style>
-        body {{ font-family: 'Segoe UI', Arial, sans-serif; margin: 40px; background-color: #f4f6f9; }}
-        h1 {{ color: #1a365d; border-bottom: 2px solid #2b6cb0; padding-bottom: 10px; }}
-        table {{ width: 100%; border-collapse: collapse; background: white; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }}
-        th, td {{ border: 1px solid #cbd5e0; padding: 12px; text-align: left; }}
-        th {{ background-color: #2b6cb0; color: white; }}
-        tr:nth-child(even) {{ background-color: #f7fafc; }}
+        body {{
+            font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+            margin: 50px auto;
+            max-width: 950px;
+            background-color: #fdf8f8;
+            color: #4a3f41;
+        }}
+        .contenedor {{
+            background-color: #ffffff;
+            padding: 35px 40px;
+            border-radius: 16px;
+            box-shadow: 0 8px 24px rgba(190, 130, 145, 0.12);
+            border: 1px solid #f5e6e8;
+        }}
+        h1 {{
+            color: #8c4a58;
+            font-weight: 500;
+            font-size: 24px;
+            letter-spacing: 0.5px;
+            border-bottom: 1.5px solid #f2d5da;
+            padding-bottom: 14px;
+            margin-top: 0;
+            margin-bottom: 24px;
+        }}
+        table {{
+            width: 100%;
+            border-collapse: collapse;
+            overflow: hidden;
+            border-radius: 10px;
+        }}
+        th, td {{
+            padding: 14px 16px;
+            text-align: left;
+            border-bottom: 1px solid #f7ecee;
+        }}
+        th {{
+            background-color: #f8e5e8;
+            color: #7a3b48;
+            font-weight: 600;
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+        }}
+        tr:nth-child(even) {{
+            background-color: #fffafa;
+        }}
+        tr:hover {{
+            background-color: #fdf2f4;
+            transition: background-color 0.2s ease;
+        }}
     </style>
 </head>
 <body>
-    <h1>{titulo}</h1>
-    <table>
-        <thead><tr>{ths}</tr></thead>
-        <tbody>{trs}</tbody>
-    </table>
+    <div class="contenedor">
+        <h1>{titulo}</h1>
+        <table>
+            <thead><tr>{ths}</tr></thead>
+            <tbody>{trs}</tbody>
+        </table>
+    </div>
 </body>
 </html>"""
 
     with open(ruta_salida, "w", encoding="utf-8") as f:
         f.write(html)
     print(f"-> Reporte generado exitosamente en: {ruta_salida}")
-
 
 def reporte_1_estadisticas_curso():
     if not cursos or not notas:
@@ -188,6 +234,54 @@ def reporte_2_rendimiento_estudiante():
     encabezados = ["Nombre Completo", "Carnet", "Promedio General", "Cursos Aprobados", "Cursos Reprobados", "Créditos Acumulados"]
     guardar_html("reporte2_rendimiento_estudiante.html", "Rendimiento por Estudiante", encabezados, filas)
 
+def reporte_3_top_10_cursos():
+    if not cursos or not notas:
+        print("Error: Primero debe cargar los archivos de cursos y notas (opciones 2 y 3).")
+        return
+
+    conteo_cursos = []
+    for codigo, info in cursos.items():
+        registros = [n for n in notas if n["codigo_curso"] == codigo]
+        cantidad = len(registros)
+        if cantidad == 0:
+            continue
+        promedio = sum(n["nota"] for n in registros) / cantidad
+        conteo_cursos.append((cantidad, codigo, info["nombre"], promedio))
+
+    conteo_cursos.sort(key=lambda x: x[0], reverse=True)
+    top_10 = conteo_cursos[:10]
+
+    filas = []
+    for puesto, (cantidad, codigo, nombre, promedio) in enumerate(top_10, start=1):
+        filas.append([puesto, codigo, nombre, cantidad, f"{promedio:.2f}"])
+
+    encabezados = ["Posición", "Código", "Nombre del Curso", "Cantidad de Estudiantes", "Promedio del Curso"]
+    guardar_html("reporte3_top10_cursos.html", "Top 10 Cursos con Mayor Cantidad de Estudiantes", encabezados, filas)
+
+def reporte_4_mayor_reprobacion():
+    if not cursos or not notas:
+        print("Error: Primero debe cargar los archivos de cursos y notas (opciones 2 y 3).")
+        return
+
+    datos_reprobacion = []
+    for codigo, info in cursos.items():
+        registros = [n for n in notas if n["codigo_curso"] == codigo]
+        total = len(registros)
+        if total == 0:
+            continue
+        reprobados = sum(1 for n in registros if n["nota"] < 61)
+        porcentaje = (reprobados / total) * 100
+        datos_reprobacion.append((porcentaje, codigo, info["nombre"], total, reprobados))
+
+    datos_reprobacion.sort(key=lambda x: x[0], reverse=True)
+
+    filas = []
+    for porcentaje, codigo, nombre, total, reprobados in datos_reprobacion:
+        filas.append([codigo, nombre, total, reprobados, f"{porcentaje:.2f}%"])
+
+    encabezados = ["Código", "Nombre del Curso", "Total de Estudiantes", "Reprobados", "Porcentaje de Reprobación"]
+    guardar_html("reporte4_mayor_reprobacion.html", "Cursos con Mayor Índice de Reprobación", encabezados, filas)
+
 
 def menu():
     while True:
@@ -214,9 +308,9 @@ def menu():
         elif opcion == "5":
             reporte_2_rendimiento_estudiante()
         elif opcion == "6":
-            print("-> Reporte 3 pendiente...")
+            reporte_3_top_10_cursos()
         elif opcion == "7":
-            print("-> Reporte 4 pendiente...")
+            reporte_4_mayor_reprobacion()
         elif opcion == "8":
             print("Saliendo del sistema...")
             break
