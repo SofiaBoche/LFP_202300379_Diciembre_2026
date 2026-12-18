@@ -1,180 +1,209 @@
+from dataclasses import dataclass
+from typing import List
+
+
+@dataclass
 class Token:
-    def __init__(self, tipo, lexema, fila, columna):
-        self.tipo = tipo
-        self.lexema = lexema
-        self.fila = fila
-        self.columna = columna
-
-    def __repr__(self):
-        return f"Token({self.tipo}, {self.lexema!r}, {self.fila}:{self.columna})"
+    numero: int
+    tipo: str
+    lexema: str
+    fila: int
+    columna: int
 
 
-class ErrorAnalizador:
-    def __init__(self, categoria, lexema, descripcion, fila, columna):
-        self.categoria = categoria 
-        self.lexema = lexema
-        self.descripcion = descripcion
-        self.fila = fila
-        self.columna = columna
+@dataclass
+class ErrorReporte:
+    numero: int
+    categoria: str   
+    lexema: str
+    descripcion: str
+    fila: int
+    columna: int
 
 
-class AnalizadorLexico:
-    def __init__(self, texto):
+class LexerLSON:
+    """Analizador léxico manual mediante AFD para el lenguaje LSON."""
+
+    def __init__(self, texto: str):
         self.texto = texto
         self.longitud = len(texto)
         self.pos = 0
         self.fila = 1
         self.columna = 1
-        self.tokens = []
-        self.errores = []
+        self.tokens: List[Token] = []
+        self.errores: List[ErrorReporte] = []
 
-    def _avanzar(self):
-        if self.pos < self.longitud:
-            char = self.texto[self.pos]
-            self.pos += 1
-            if char == '\n':
-                self.fila += 1
-                self.columna = 1
-            else:
-                self.columna += 1
-            return char
-        return None
-
-    def _mirar(self):
+    def _actual(self) -> str:
         if self.pos < self.longitud:
             return self.texto[self.pos]
-        return None
+        return ""
+
+    def _siguiente(self) -> str:
+        if self.pos + 1 < self.longitud:
+            return self.texto[self.pos + 1]
+        return ""
+
+    def _avanzar(self) -> str:
+        ch = self._actual()
+        self.pos += 1
+        if ch == "\n":
+            self.fila += 1
+            self.columna = 1
+        else:
+            self.columna += 1
+        return ch
+
+    def _agregar_token(self, tipo: str, lexema: str, fila: int, col: int):
+        self.tokens.append(
+            Token(
+                numero=len(self.tokens) + 1,
+                tipo=tipo,
+                lexema=lexema,
+                fila=fila,
+                columna=col,
+            )
+        )
+
+    def _agregar_error(self, lexema: str, descripcion: str, fila: int, col: int):
+        self.errores.append(
+            ErrorReporte(
+                numero=len(self.errores) + 1,
+                categoria="Léxico",
+                lexema=lexema,
+                descripcion=descripcion,
+                fila=fila,
+                columna=col,
+            )
+        )
+
+    @staticmethod
+    def _es_digito(ch: str) -> bool:
+        return "0" <= ch <= "9"
+
+    def _leer_cadena(self, fila_ini: int, col_ini: int):
+        lexema = self._avanzar()  
+        while self.pos < self.longitud:
+            ch = self._actual()
+            if ch == '"':
+                lexema += self._avanzar()
+                self._agregar_token("CADENA", lexema, fila_ini, col_ini)
+                return
+            if ch == "\n":
+                self._agregar_error(
+                    lexema,
+                    "Cadena de texto con salto de línea o sin comilla de cierre.",
+                    fila_ini,
+                    col_ini,
+                )
+                return
+            lexema += self._avanzar()
+
+        self._agregar_error(
+            lexema,
+            "Cadena de texto sin comilla de cierre al final del archivo.",
+            fila_ini,
+            col_ini,
+        )
+
+    def _leer_numero(self, fila_ini: int, col_ini: int):
+        lexema = ""
+        estado = "INICIO"
+
+        if self._actual() == "-":
+            lexema += self._avanzar()
+            estado = "SIGNO"
+
+        if not self._es_digito(self._actual()):
+            self._agregar_error(
+                lexema,
+                "Número inválido: después del signo '-' se espera al menos un dígito.",
+                fila_ini,
+                col_ini,
+            )
+            return
+
+        estado = "ENTERO"
+        while self._es_digito(self._actual()):
+            lexema += self._avanzar()
+
+        if self._actual() == ".":
+            lexema += self._avanzar()
+            if not self._es_digito(self._actual()):
+                self._agregar_error(
+                    lexema,
+                    "Número decimal inválido: se esperaba al menos un dígito después del punto.",
+                    fila_ini,
+                    col_ini,
+                )
+                return
+            estado = "DECIMAL"
+            while self._es_digito(self._actual()):
+                lexema += self._avanzar()
+
+        if self._actual() == ".":
+            while self.pos < self.longitud and (
+                self._es_digito(self._actual()) or self._actual() == "."
+            ):
+                lexema += self._avanzar()
+            self._agregar_error(
+                lexema,
+                "Número inválido: contiene más de un punto decimal.",
+                fila_ini,
+                col_ini,
+            )
+            return
+
+        tipo = "DECIMAL" if estado == "DECIMAL" else "ENTERO"
+        self._agregar_token(tipo, lexema, fila_ini, col_ini)
 
     def analizar(self):
         simbolos = {
-            '{': 'LLAVE_ABRE',
-            '}': 'LLAVE_CIERRA',
-            '[': 'CORCHETE_ABRE',
-            ']': 'CORCHETE_CIERRA',
-            ':': 'DOS_PUNTOS',
-            ';': 'PUNTO_Y_COMA'
+            "{": "LLAVE_ABRE",
+            "}": "LLAVE_CIERRA",
+            "[": "CORCHETE_ABRE",
+            "]": "CORCHETE_CIERRA",
+            ":": "DOS_PUNTOS",
+            ";": "PUNTO_Y_COMA",
         }
 
         while self.pos < self.longitud:
-            char = self._mirar()
-            inicio_fila = self.fila
-            inicio_col = self.columna
-            
-            if char in (' ', '\t', '\r', '\n'):
+            ch = self._actual()
+            fila_ini = self.fila
+            col_ini = self.columna
+
+            if ch in (" ", "\t", "\r", "\n"):
                 self._avanzar()
                 continue
-            
-            if char in simbolos:
-                self._avanzar()
-                self.tokens.append(Token(simbolos[char], char, inicio_fila, inicio_col))
+
+            if ch in simbolos:
+                lexema = self._avanzar()
+                self._agregar_token(simbolos[ch], lexema, fila_ini, col_ini)
                 continue
 
-            if char == '"':
-                self._leer_cadena(inicio_fila, inicio_col)
-                continue
-
-            if char.isdigit() or char == '-':
-                self._leer_numero(inicio_fila, inicio_col)
-                continue
-
-            self._avanzar()
-            self.errores.append(
-                ErrorAnalizador(
-                    "Léxico",
-                    char,
-                    f"Carácter no reconocido o inválido en LSON: '{char}'",
-                    inicio_fila,
-                    inicio_col
+            if ch == ",":
+                lexema = self._avanzar()
+                self._agregar_error(
+                    lexema,
+                    "Carácter ',' no permitido en LSON; use ';' como separador.",
+                    fila_ini,
+                    col_ini,
                 )
+                continue
+
+            if ch == '"':
+                self._leer_cadena(fila_ini, col_ini)
+                continue
+
+            if self._es_digito(ch) or ch == "-":
+                self._leer_numero(fila_ini, col_ini)
+                continue
+
+            lexema = self._avanzar()
+            self._agregar_error(
+                lexema,
+                f"Carácter desconocido o no válido en LSON: '{lexema}'.",
+                fila_ini,
+                col_ini,
             )
 
         return self.tokens, self.errores
-
-    def _leer_cadena(self, inicio_fila, inicio_col):
-        lexema = self._avanzar() 
-        cerrada = False
-
-        while self.pos < self.longitud:
-            char = self._mirar()
-            if char == '\n' or char == '\r':
-                self.errores.append(
-                    ErrorAnalizador(
-                        "Léxico",
-                        lexema,
-                        "Cadena de texto sin cerrar antes del salto de línea.",
-                        inicio_fila,
-                        inicio_col
-                    )
-                )
-                return
-            lexema += self._avanzar()
-            if char == '"':
-                cerrada = True
-                break
-
-        if cerrada:
-            contenido = lexema[1:-1]
-            palabras_clave = {
-                "Operaciones", "Operacion", "Valor1", "Valor2",
-                "Texto", "Color-Fondo-Nodo", "Color-Fuente-Nodo", "Forma-Nodo"
-            }
-            operaciones = {
-                "SUMA", "RESTA", "MULTIPLICACION", "DIVISION",
-                "POTENCIA", "RAIZ", "INVERSO", "SENO", "COSENO", "TANGENTE", "MOD"
-            }
-            if contenido in palabras_clave:
-                tipo = "PALABRA_CLAVE"
-            elif contenido in operaciones:
-                tipo = "OPERADOR"
-            else:
-                tipo = "CADENA"
-
-            self.tokens.append(Token(tipo, lexema, inicio_fila, inicio_col))
-        else:
-            self.errores.append(
-                ErrorAnalizador(
-                    "Léxico",
-                    lexema,
-                    "Cadena de texto sin cerrar al final del archivo.",
-                    inicio_fila,
-                    inicio_col
-                )
-            )
-
-    def _leer_numero(self, inicio_fila, inicio_col):
-        lexema = ""
-        if self._mirar() == '-':
-            lexema += self._avanzar()
-            if self._mirar() is None or not self._mirar().isdigit():
-                self.errores.append(
-                    ErrorAnalizador(
-                        "Léxico",
-                        lexema,
-                        "Signo '-' aislado; se esperaba un dígito.",
-                        inicio_fila,
-                        inicio_col
-                    )
-                )
-                return
-
-        while self._mirar() is not None and self._mirar().isdigit():
-            lexema += self._avanzar()
-
-        if self._mirar() == '.':
-            lexema += self._avanzar()
-            if self._mirar() is None or not self._mirar().isdigit():
-                self.errores.append(
-                    ErrorAnalizador(
-                        "Léxico",
-                        lexema,
-                        "Número decimal mal formado; falta parte decimal después del punto.",
-                        inicio_fila,
-                        inicio_col
-                    )
-                )
-                return
-            while self._mirar() is not None and self._mirar().isdigit():
-                lexema += self._avanzar()
-            self.tokens.append(Token("NUMERO_DECIMAL", lexema, inicio_fila, inicio_col))
-        else:
-            self.tokens.append(Token("NUMERO_ENTERO", lexema, inicio_fila, inicio_col))

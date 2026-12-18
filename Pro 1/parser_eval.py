@@ -1,493 +1,537 @@
 import math
-from lexer import ErrorAnalizador
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Tuple
+from lexer import Token, ErrorReporte
 
 
-class NodoOperacion:
-    """Representa un nodo del árbol de expresión (operación o número)."""
-    def __init__(self, etiqueta, valor_calculado=None, es_hoja=False, izq=None, der=None):
-        self.etiqueta = etiqueta          
-        self.valor_calculado = valor_calculado
-        self.es_hoja = es_hoja
-        self.izq = izq
-        self.der = der
+OPERACIONES_BINARIAS = {
+    "SUMA",
+    "RESTA",
+    "MULTIPLICACION",
+    "DIVISION",
+    "POTENCIA",
+    "RAIZ",
+    "MOD",
+}
+
+OPERACIONES_UNARIAS = {
+    "INVERSO",
+    "SENO",
+    "COSENO",
+    "TANGENTE",
+}
+
+TODAS_OPERACIONES = OPERACIONES_BINARIAS | OPERACIONES_UNARIAS
 
 
-class ResultadoOperacionReporte:
-    """Almacena la fila para la Tabla de Operaciones."""
-    def __init__(self, numero, operacion, operandos_str, resultado_str, estado, arbol=None):
-        self.numero = numero
-        self.operacion = operacion
-        self.operandos_str = operandos_str
-        self.resultado_str = resultado_str
-        self.estado = estado  
-        self.arbol = arbol
+@dataclass
+class NodoArbol:
+    etiqueta: str
+    valor: Optional[float] = None
+    es_hoja: bool = False
+    hijos: List["NodoArbol"] = field(default_factory=list)
 
 
-class AnalizadorEstructuraYEvaluador:
-    OPERACIONES_BINARIAS = {
-        "SUMA", "RESTA", "MULTIPLICACION", "DIVISION", "POTENCIA", "RAIZ", "MOD"
-    }
-    OPERACIONES_UNARIAS = {
-        "INVERSO", "SENO", "COSENO", "TANGENTE"
-    }
-    CLAVES_ESTILO = {
-        "Texto", "Color-Fondo-Nodo", "Color-Fuente-Nodo", "Forma-Nodo"
-    }
+@dataclass
+class ResultadoOperacion:
+    numero: int
+    operacion: str
+    operandos_texto: str
+    resultado: Optional[float]
+    estado: str
+    arbol: Optional[NodoArbol] = None
 
-    def __init__(self, tokens, errores_previos):
+
+class ParserEvaluadorLSON:
+    """Validador sintáctico/estructural y evaluador aritmético para LSON."""
+
+    def __init__(self, tokens: List[Token], errores_previos: List[ErrorReporte]):
         self.tokens = tokens
         self.pos = 0
-        self.errores = list(errores_previos)
-        self.reporte_operaciones = []
-        self.estilo = {
+        self.errores: List[ErrorReporte] = list(errores_previos)
+        self.resultados: List[ResultadoOperacion] = []
+        self.estilos: Dict[str, str] = {
             "Texto": "Resultado de operaciones",
             "Color-Fondo-Nodo": "Amarillo",
-            "Color-Fuente-Nodo": "Negro",
-            "Forma-Nodo": "Circulo"
+            "Color-Fuente-Nodo": "Rojo",
+            "Forma-Nodo": "Circulo",
         }
 
-    def _actual(self):
+    def _actual(self) -> Optional[Token]:
         if self.pos < len(self.tokens):
             return self.tokens[self.pos]
         return None
 
-    def _consumir(self, tipo_esperado=None, lexema_esperado=None):
+    def _avanzar(self) -> Optional[Token]:
         tok = self._actual()
-        if tok is None:
-            ultima_fila = self.tokens[-1].fila if self.tokens else 1
-            ultima_col = self.tokens[-1].columna if self.tokens else 1
-            desc = f"Fin de archivo inesperado; se esperaba {tipo_esperado or lexema_esperado}."
-            self.errores.append(ErrorAnalizador("Estructura", "EOF", desc, ultima_fila, ultima_col))
-            return None
-
-        if tipo_esperado and tok.tipo != tipo_esperado:
-            self.errores.append(
-                ErrorAnalizador(
-                    "Estructura",
-                    tok.lexema,
-                    f"Se esperaba token de tipo {tipo_esperado}, pero se encontró '{tok.lexema}'.",
-                    tok.fila,
-                    tok.columna
-                )
-            )
-            return None
-
-        if lexema_esperado and tok.lexema != lexema_esperado:
-            self.errores.append(
-                ErrorAnalizador(
-                    "Estructura",
-                    tok.lexema,
-                    f"Se esperaba '{lexema_esperado}', pero se encontró '{tok.lexema}'.",
-                    tok.fila,
-                    tok.columna
-                )
-            )
-            return None
-
-        self.pos += 1
+        if tok is not None:
+            self.pos += 1
         return tok
 
-    def analizar_y_evaluar(self):
-        if not self.tokens:
-            return self.reporte_operaciones, self.estilo, self.errores
-
-        if self._consumir("LLAVE_ABRE") is None:
-            return self.reporte_operaciones, self.estilo, self.errores
-
-        tiene_operaciones = False
-        lista_nodos_op = []
-
-        while self._actual() is not None and self._actual().tipo != "LLAVE_CIERRA":
-            tok_clave = self._consumir("PALABRA_CLAVE")
-            if tok_clave is None:
-                while self._actual() and self._actual().tipo not in ("PUNTO_Y_COMA", "LLAVE_CIERRA"):
-                    self.pos += 1
-                if self._actual() and self._actual().tipo == "PUNTO_Y_COMA":
-                    self.pos += 1
-                continue
-
-            clave = tok_clave.lexema[1:-1]
-            if self._consumir("DOS_PUNTOS") is None:
-                break
-
-            if clave == "Operaciones":
-                tiene_operaciones = True
-                lista_nodos_op = self._parsear_lista_operaciones()
-            elif clave in self.CLAVES_ESTILO:
-                tok_val = self._consumir("CADENA")
-                if tok_val:
-                    self.estilo[clave] = tok_val.lexema[1:-1]
-            else:
-                self.errores.append(
-                    ErrorAnalizador(
-                        "Estructura",
-                        tok_clave.lexema,
-                        f"Clave '{clave}' no permitida en el objeto raíz de LSON.",
-                        tok_clave.fila,
-                        tok_clave.columna
-                    )
-                )
-
-            if self._actual() and self._actual().tipo == "PUNTO_Y_COMA":
-                self._consumir("PUNTO_Y_COMA")
-                if self._actual() and self._actual().tipo == "LLAVE_CIERRA":
-                    tok_err = self._actual()
-                    self.errores.append(
-                        ErrorAnalizador(
-                            "Estructura",
-                            ";",
-                            "Punto y coma ';' sobrante antes de cerrar el objeto '}'.",
-                            tok_err.fila,
-                            tok_err.columna
-                        )
-                    )
-            elif self._actual() and self._actual().tipo != "LLAVE_CIERRA":
-                tok_err = self._actual()
-                self.errores.append(
-                    ErrorAnalizador(
-                        "Estructura",
-                        tok_err.lexema,
-                        "Se esperaba ';' para separar los elementos del objeto.",
-                        tok_err.fila,
-                        tok_err.columna
-                    )
-                )
-                break
-
-        self._consumir("LLAVE_CIERRA")
-
-        if self._actual() is not None:
-            tok_extra = self._actual()
-            self.errores.append(
-                ErrorAnalizador(
-                    "Estructura",
-                    tok_extra.lexema,
-                    "Contenido inesperado después de cerrar el objeto raíz.",
-                    tok_extra.fila,
-                    tok_extra.columna
-                )
+    def _registrar_error(
+        self, categoria: str, lexema: str, descripcion: str, fila: int, col: int
+    ):
+        self.errores.append(
+            ErrorReporte(
+                numero=len(self.errores) + 1,
+                categoria=categoria,
+                lexema=lexema,
+                descripcion=descripcion,
+                fila=fila,
+                columna=col,
             )
+        )
 
-        if not tiene_operaciones:
-            self.errores.append(
-                ErrorAnalizador(
-                    "Estructura",
-                    "{}",
-                    "El objeto raíz debe contener obligatoriamente la clave 'Operaciones'.",
-                    1,
-                    1
-                )
-            )
+    def _quitar_comillas(self, cadena: str) -> str:
+        if len(cadena) >= 2 and cadena[0] == '"' and cadena[-1] == '"':
+            return cadena[1:-1]
+        return cadena
 
-        for idx, op_dict in enumerate(lista_nodos_op, start=1):
-            self._procesar_operacion_principal(idx, op_dict)
-
-        return self.reporte_operaciones, self.estilo, self.errores
-
-    def _parsear_lista_operaciones(self):
-        operaciones = []
-        if self._consumir("CORCHETE_ABRE") is None:
-            return operaciones
-
-        while self._actual() is not None and self._actual().tipo != "CORCHETE_CIERRA":
-            op_obj = self._parsear_objeto_operacion()
-            if op_obj is not None:
-                operaciones.append(op_obj)
-
-            if self._actual() and self._actual().tipo == "PUNTO_Y_COMA":
-                self._consumir("PUNTO_Y_COMA")
-                if self._actual() and self._actual().tipo == "CORCHETE_CIERRA":
-                    tok_err = self._actual()
-                    self.errores.append(
-                        ErrorAnalizador(
-                            "Estructura",
-                            ";",
-                            "Punto y coma ';' sobrante antes de cerrar la lista ']'.",
-                            tok_err.fila,
-                            tok_err.columna
-                        )
-                    )
-            elif self._actual() and self._actual().tipo != "CORCHETE_CIERRA":
-                tok_err = self._actual()
-                self.errores.append(
-                    ErrorAnalizador(
-                        "Estructura",
-                        tok_err.lexema,
-                        "Las operaciones dentro de '[]' deben separarse con ';'.",
-                        tok_err.fila,
-                        tok_err.columna
-                    )
-                )
-                break
-
-        self._consumir("CORCHETE_CIERRA")
-        return operaciones
-
-    def _parsear_objeto_operacion(self):
-        tok_inicio = self._consumir("LLAVE_ABRE")
-        if tok_inicio is None:
-            return None
-
-        datos = {"_fila": tok_inicio.fila, "_columna": tok_inicio.columna}
-
-        while self._actual() is not None and self._actual().tipo != "LLAVE_CIERRA":
-            tok_clave = self._consumir("PALABRA_CLAVE")
-            if tok_clave is None:
-                while self._actual() and self._actual().tipo not in ("PUNTO_Y_COMA", "LLAVE_CIERRA"):
-                    self.pos += 1
-                if self._actual() and self._actual().tipo == "PUNTO_Y_COMA":
-                    self.pos += 1
-                continue
-
-            clave = tok_clave.lexema[1:-1]
-            if self._consumir("DOS_PUNTOS") is None:
-                break
-
-            if clave == "Operacion":
-                tok_op = self._actual()
-                if tok_op and tok_op.tipo == "OPERADOR":
-                    self._consumir("OPERADOR")
-                    datos["Operacion"] = tok_op.lexema[1:-1]
-                    datos["_op_tok"] = tok_op
-                else:
-                    lex = tok_op.lexema if tok_op else "EOF"
-                    f = tok_op.fila if tok_op else tok_clave.fila
-                    c = tok_op.columna if tok_op else tok_clave.columna
-                    self.errores.append(
-                        ErrorAnalizador(
-                            "Estructura",
-                            lex,
-                            f"Operación matemática inválida o no reconocida: {lex}.",
-                            f,
-                            c
-                        )
-                    )
-                    if tok_op:
-                        self.pos += 1
-                    datos["Operacion"] = None
-
-            elif clave in ("Valor1", "Valor2"):
-                tok_val = self._actual()
-                if tok_val is None:
-                    break
-                if tok_val.tipo in ("NUMERO_ENTERO", "NUMERO_DECIMAL"):
-                    self._consumir()
-                    num = float(tok_val.lexema) if tok_val.tipo == "NUMERO_DECIMAL" else int(tok_val.lexema)
-                    datos[clave] = ("NUM", num, tok_val)
-                elif tok_val.tipo == "LLAVE_ABRE":
-                    sub_op = self._parsear_objeto_operacion()
-                    datos[clave] = ("SUB", sub_op, tok_val)
-                else:
-                    self.errores.append(
-                        ErrorAnalizador(
-                            "Estructura",
-                            tok_val.lexema,
-                            f"'{clave}' debe ser un número o una operación anidada, se encontró '{tok_val.lexema}'.",
-                            tok_val.fila,
-                            tok_val.columna
-                        )
-                    )
-                    self.pos += 1
-            else:
-                self.errores.append(
-                    ErrorAnalizador(
-                        "Estructura",
-                        tok_clave.lexema,
-                        f"Clave '{clave}' no válida dentro de un objeto de operación.",
-                        tok_clave.fila,
-                        tok_clave.columna
-                    )
-                )
-                if self._actual():
-                    self.pos += 1
-
-            if self._actual() and self._actual().tipo == "PUNTO_Y_COMA":
-                self._consumir("PUNTO_Y_COMA")
-                if self._actual() and self._actual().tipo == "LLAVE_CIERRA":
-                    tok_err = self._actual()
-                    self.errores.append(
-                        ErrorAnalizador(
-                            "Estructura",
-                            ";",
-                            "Punto y coma ';' sobrante dentro del objeto de operación.",
-                            tok_err.fila,
-                            tok_err.columna
-                        )
-                    )
-            elif self._actual() and self._actual().tipo != "LLAVE_CIERRA":
-                tok_err = self._actual()
-                self.errores.append(
-                    ErrorAnalizador(
-                        "Estructura",
-                        tok_err.lexema,
-                        "Se esperaba ';' después del par clave-valor.",
-                        tok_err.fila,
-                        tok_err.columna
-                    )
-                )
-                break
-
-        self._consumir("LLAVE_CIERRA")
-        return datos
-
-    def _procesar_operacion_principal(self, numero, op_dict):
-        nombre_op = op_dict.get("Operacion") or "DESCONOCIDA"
-        nodo, err_msg = self._evaluar_nodo(op_dict)
-
-        if nodo is not None and err_msg is None:
-            operandos_desc = self._describir_operandos(op_dict)
-            res_formateado = round(nodo.valor_calculado, 6) if isinstance(nodo.valor_calculado, float) else nodo.valor_calculado
-            self.reporte_operaciones.append(
-                ResultadoOperacionReporte(
-                    numero=numero,
-                    operacion=nombre_op,
-                    operandos_str=operandos_desc,
-                    resultado_str=str(res_formateado),
-                    estado="Exitosa",
-                    arbol=nodo
-                )
+    def _esperar(self, tipo: str, descripcion_error: str) -> Optional[Token]:
+        tok = self._actual()
+        if tok is not None and tok.tipo == tipo:
+            return self._avanzar()
+        if tok is not None:
+            self._registrar_error(
+                "Estructura",
+                tok.lexema,
+                f"{descripcion_error} (se encontró '{tok.lexema}').",
+                tok.fila,
+                tok.columna,
             )
         else:
-            operandos_desc = self._describir_operandos(op_dict)
-            self.reporte_operaciones.append(
-                ResultadoOperacionReporte(
-                    numero=numero,
+            self._registrar_error(
+                "Estructura",
+                "EOF",
+                f"{descripcion_error} (fin de archivo inesperado).",
+                1,
+                1,
+            )
+        return None
+
+    def _parsear_valor(self) -> Tuple[Any, Optional[Token]]:
+        tok = self._actual()
+        if tok is None:
+            self._registrar_error(
+                "Estructura", "EOF", "Se esperaba un valor.", 1, 1
+            )
+            return None, None
+
+        if tok.tipo == "CADENA":
+            self._avanzar()
+            return self._quitar_comillas(tok.lexema), tok
+
+        if tok.tipo in ("ENTERO", "DECIMAL"):
+            self._avanzar()
+            return float(tok.lexema), tok
+
+        if tok.tipo == "LLAVE_ABRE":
+            return self._parsear_objeto(), tok
+
+        if tok.tipo == "CORCHETE_ABRE":
+            return self._parsear_lista(), tok
+
+        self._registrar_error(
+            "Estructura",
+            tok.lexema,
+            f"Valor no válido: '{tok.lexema}'.",
+            tok.fila,
+            tok.columna,
+        )
+        self._avanzar()
+        return None, tok
+
+    def _parsear_objeto(self) -> Dict[str, Tuple[Any, Token]]:
+        obj: Dict[str, Tuple[Any, Token]] = {}
+        tok_abre = self._esperar("LLAVE_ABRE", "Se esperaba '{' para iniciar un objeto")
+        if tok_abre is None:
+            return obj
+
+        while self._actual() is not None and self._actual().tipo != "LLAVE_CIERRA":
+            tok_clave = self._actual()
+            if tok_clave.tipo != "CADENA":
+                self._registrar_error(
+                    "Estructura",
+                    tok_clave.lexema,
+                    f"Se esperaba una clave de texto entre comillas, se encontró '{tok_clave.lexema}'.",
+                    tok_clave.fila,
+                    tok_clave.columna,
+                )
+                self._avanzar()
+                if self._actual() and self._actual().tipo == "PUNTO_Y_COMA":
+                    self._avanzar()
+                continue
+
+            self._avanzar()
+            clave = self._quitar_comillas(tok_clave.lexema)
+
+            if self._esperar("DOS_PUNTOS", f"Se esperaba ':' después de la clave '{clave}'") is None:
+                continue
+
+            valor, tok_valor = self._parsear_valor()
+            if clave in obj:
+                self._registrar_error(
+                    "Estructura",
+                    tok_clave.lexema,
+                    f"Clave duplicada '{clave}' en el mismo objeto.",
+                    tok_clave.fila,
+                    tok_clave.columna,
+                )
+            obj[clave] = (valor, tok_valor if tok_valor else tok_clave)
+
+            if self._actual() is not None:
+                if self._actual().tipo == "PUNTO_Y_COMA":
+                    self._avanzar()
+                elif self._actual().tipo != "LLAVE_CIERRA":
+                    t = self._actual()
+                    self._registrar_error(
+                        "Estructura",
+                        t.lexema,
+                        "Se esperaba ';' entre pares clave-valor o '}' para cerrar el objeto.",
+                        t.fila,
+                        t.columna,
+                    )
+
+        self._esperar("LLAVE_CIERRA", "Se esperaba '}' para cerrar el objeto")
+        return obj
+
+    def _parsear_lista(self) -> List[Tuple[Any, Token]]:
+        lista: List[Tuple[Any, Token]] = []
+        tok_abre = self._esperar(
+            "CORCHETE_ABRE", "Se esperaba '[' para iniciar una lista"
+        )
+        if tok_abre is None:
+            return lista
+
+        while self._actual() is not None and self._actual().tipo != "CORCHETE_CIERRA":
+            val, tok_val = self._parsear_valor()
+            if tok_val is not None:
+                lista.append((val, tok_val))
+
+            if self._actual() is not None:
+                if self._actual().tipo == "PUNTO_Y_COMA":
+                    self._avanzar()
+                elif self._actual().tipo != "CORCHETE_CIERRA":
+                    t = self._actual()
+                    self._registrar_error(
+                        "Estructura",
+                        t.lexema,
+                        "Se esperaba ';' entre elementos de la lista o ']' para cerrarla.",
+                        t.fila,
+                        t.columna,
+                    )
+
+        self._esperar("CORCHETE_CIERRA", "Se esperaba ']' para cerrar la lista")
+        return lista
+
+    @staticmethod
+    def _formatear_num(val: float) -> str:
+        if val == int(val):
+            return str(int(val))
+        return f"{val:.4f}".rstrip("0").rstrip(".")
+
+    def _evaluar_operacion(
+        self, obj: Dict[str, Tuple[Any, Token]], tok_obj: Token
+    ) -> Tuple[Optional[float], Optional[NodoArbol], str, str]:
+        """Devuelve (resultado, nodo_arbol, nombre_op, texto_operandos)."""
+        if "Operacion" not in obj:
+            self._registrar_error(
+                "Estructura",
+                tok_obj.lexema,
+                "Falta la clave obligatoria 'Operacion' en el objeto.",
+                tok_obj.fila,
+                tok_obj.columna,
+            )
+            return None, None, "DESCONOCIDA", "—"
+
+        op_val, tok_op = obj["Operacion"]
+        if not isinstance(op_val, str):
+            self._registrar_error(
+                "Estructura",
+                str(op_val),
+                "El valor de 'Operacion' debe ser una cadena de texto.",
+                tok_op.fila,
+                tok_op.columna,
+            )
+            return None, None, "INVALIDA", "—"
+
+        nombre_op = op_val.upper()
+        if nombre_op not in TODAS_OPERACIONES:
+            self._registrar_error(
+                "Estructura",
+                op_val,
+                f"Operación '{op_val}' no reconocida en LSON.",
+                tok_op.fila,
+                tok_op.columna,
+            )
+            return None, None, op_val, "—"
+
+        es_binaria = nombre_op in OPERACIONES_BINARIAS
+
+        if "Valor1" not in obj:
+            self._registrar_error(
+                "Estructura",
+                nombre_op,
+                f"La operación '{nombre_op}' requiere 'Valor1'.",
+                tok_op.fila,
+                tok_op.columna,
+            )
+            return None, None, nombre_op, "Falta Valor1"
+
+        if es_binaria and "Valor2" not in obj:
+            self._registrar_error(
+                "Estructura",
+                nombre_op,
+                f"La operación binaria '{nombre_op}' requiere exactamente 'Valor1' y 'Valor2'.",
+                tok_op.fila,
+                tok_op.columna,
+            )
+            return None, None, nombre_op, "Falta Valor2"
+
+        if not es_binaria and "Valor2" in obj:
+            _, tok_v2 = obj["Valor2"]
+            self._registrar_error(
+                "Estructura",
+                "Valor2",
+                f"La operación unaria '{nombre_op}' solo admite 'Valor1' (no 'Valor2').",
+                tok_v2.fila,
+                tok_v2.columna,
+            )
+            return None, None, nombre_op, "Sobran operandos"
+        
+        v1_raw, tok_v1 = obj["Valor1"]
+        if isinstance(v1_raw, dict):
+            v1, nodo1, sub_op1, _ = self._evaluar_operacion(v1_raw, tok_v1)
+            txt_v1 = f"{sub_op1}(...)" if v1 is None else f"{sub_op1}={self._formatear_num(v1)}"
+        elif isinstance(v1_raw, (int, float)):
+            v1 = float(v1_raw)
+            nodo1 = NodoArbol(etiqueta=self._formatear_num(v1), valor=v1, es_hoja=True)
+            txt_v1 = self._formatear_num(v1)
+        else:
+            self._registrar_error(
+                "Estructura",
+                str(v1_raw),
+                f"'Valor1' en '{nombre_op}' debe ser un número o una operación anidada.",
+                tok_v1.fila,
+                tok_v1.columna,
+            )
+            return None, None, nombre_op, "Valor1 inválido"
+
+        if v1 is None:
+            return None, None, nombre_op, f"{txt_v1}"
+
+        if not es_binaria:
+            txt_ops = f"Valor1={txt_v1}"
+            res = None
+            try:
+                if nombre_op == "INVERSO":
+                    if v1 == 0:
+                        self._registrar_error(
+                            "Matemático",
+                            nombre_op,
+                            "Error en INVERSO: no se puede calcular 1/0.",
+                            tok_op.fila,
+                            tok_op.columna,
+                        )
+                        return None, None, nombre_op, txt_ops
+                    res = 1.0 / v1
+                elif nombre_op == "SENO":
+                    res = math.sin(math.radians(v1))
+                elif nombre_op == "COSENO":
+                    res = math.cos(math.radians(v1))
+                elif nombre_op == "TANGENTE":
+               
+                    resto = (v1 - 90.0) % 180.0
+                    if math.isclose(resto, 0.0, abs_tol=1e-9) or math.isclose(
+                        resto, 180.0, abs_tol=1e-9
+                    ):
+                        self._registrar_error(
+                            "Matemático",
+                            nombre_op,
+                            f"TANGENTE indefinida en {self._formatear_num(v1)}° (90 + 180k).",
+                            tok_op.fila,
+                            tok_op.columna,
+                        )
+                        return None, None, nombre_op, txt_ops
+                    res = math.tan(math.radians(v1))
+            except OverflowError:
+                self._registrar_error(
+                    "Matemático",
+                    nombre_op,
+                    f"Desbordamiento numérico al calcular '{nombre_op}'.",
+                    tok_op.fila,
+                    tok_op.columna,
+                )
+                return None, None, nombre_op, txt_ops
+
+            nodo = NodoArbol(
+                etiqueta=f"{nombre_op}\n{self._formatear_num(res)}",
+                valor=res,
+                es_hoja=False,
+                hijos=[nodo1],
+            )
+            return res, nodo, nombre_op, txt_ops
+
+        v2_raw, tok_v2 = obj["Valor2"]
+        if isinstance(v2_raw, dict):
+            v2, nodo2, sub_op2, _ = self._evaluar_operacion(v2_raw, tok_v2)
+            txt_v2 = f"{sub_op2}(...)" if v2 is None else f"{sub_op2}={self._formatear_num(v2)}"
+        elif isinstance(v2_raw, (int, float)):
+            v2 = float(v2_raw)
+            nodo2 = NodoArbol(etiqueta=self._formatear_num(v2), valor=v2, es_hoja=True)
+            txt_v2 = self._formatear_num(v2)
+        else:
+            self._registrar_error(
+                "Estructura",
+                str(v2_raw),
+                f"'Valor2' en '{nombre_op}' debe ser un número o una operación anidada.",
+                tok_v2.fila,
+                tok_v2.columna,
+            )
+            return None, None, nombre_op, f"Valor1={txt_v1}, Valor2 inválido"
+
+        txt_ops = f"Valor1={txt_v1}, Valor2={txt_v2}"
+        if v2 is None:
+            return None, None, nombre_op, txt_ops
+
+        res = None
+        try:
+            if nombre_op == "SUMA":
+                res = v1 + v2
+            elif nombre_op == "RESTA":
+                res = v1 - v2
+            elif nombre_op == "MULTIPLICACION":
+                res = v1 * v2
+            elif nombre_op == "DIVISION":
+                if v2 == 0:
+                    self._registrar_error(
+                        "Matemático",
+                        nombre_op,
+                        "División entre cero no permitida.",
+                        tok_op.fila,
+                        tok_op.columna,
+                    )
+                    return None, None, nombre_op, txt_ops
+                res = v1 / v2
+            elif nombre_op == "MOD":
+                if v2 == 0:
+                    self._registrar_error(
+                        "Matemático",
+                        nombre_op,
+                        "Módulo entre cero no permitido.",
+                        tok_op.fila,
+                        tok_op.columna,
+                    )
+                    return None, None, nombre_op, txt_ops
+                res = v1 % v2
+            elif nombre_op == "POTENCIA":
+                res = math.pow(v1, v2)
+            elif nombre_op == "RAIZ":
+                if v2 <= 0 or not math.isclose(v2, round(v2), abs_tol=1e-9):
+                    self._registrar_error(
+                        "Matemático",
+                        nombre_op,
+                        f"RAIZ requiere que Valor2 sea un entero positivo (recibido: {self._formatear_num(v2)}).",
+                        tok_op.fila,
+                        tok_op.columna,
+                    )
+                    return None, None, nombre_op, txt_ops
+                indice = int(round(v2))
+                if v1 < 0 and indice % 2 == 0:
+                    self._registrar_error(
+                        "Matemático",
+                        nombre_op,
+                        f"No existe raíz real de índice par ({indice}) para un radicando negativo ({self._formatear_num(v1)}).",
+                        tok_op.fila,
+                        tok_op.columna,
+                    )
+                    return None, None, nombre_op, txt_ops
+                if v1 < 0 and indice % 2 == 1:
+                    res = -math.pow(abs(v1), 1.0 / indice)
+                else:
+                    res = math.pow(v1, 1.0 / indice)
+        except (OverflowError, ValueError) as exc:
+            self._registrar_error(
+                "Matemático",
+                nombre_op,
+                f"Error matemático en '{nombre_op}': {exc}",
+                tok_op.fila,
+                tok_op.columna,
+            )
+            return None, None, nombre_op, txt_ops
+
+        nodo = NodoArbol(
+            etiqueta=f"{nombre_op}\n{self._formatear_num(res)}",
+            valor=res,
+            es_hoja=False,
+            hijos=[nodo1, nodo2],
+        )
+        return res, nodo, nombre_op, txt_ops
+
+    def ejecutar(self):
+        if not self.tokens:
+            return self.resultados, self.errores, self.estilos
+
+        raiz = self._parsear_objeto()
+
+        if self._actual() is not None:
+            t = self._actual()
+            self._registrar_error(
+                "Estructura",
+                t.lexema,
+                f"Contenido inesperado después del cierre del objeto raíz: '{t.lexema}'.",
+                t.fila,
+                t.columna,
+            )
+
+        for clave_estilo in self.estilos:
+            if clave_estilo in raiz:
+                val, _ = raiz[clave_estilo]
+                if isinstance(val, str):
+                    self.estilos[clave_estilo] = val
+
+        if "Operaciones" not in raiz:
+            self._registrar_error(
+                "Estructura",
+                "Operaciones",
+                "Falta la clave obligatoria 'Operaciones' en el objeto raíz.",
+                1,
+                1,
+            )
+            return self.resultados, self.errores, self.estilos
+
+        ops_val, tok_ops = raiz["Operaciones"]
+        if not isinstance(ops_val, list):
+            self._registrar_error(
+                "Estructura",
+                str(ops_val),
+                "El valor de 'Operaciones' debe ser una lista entre [].",
+                tok_ops.fila,
+                tok_ops.columna,
+            )
+            return self.resultados, self.errores, self.estilos
+
+        for item, tok_item in ops_val:
+            if not isinstance(item, dict):
+                self._registrar_error(
+                    "Estructura",
+                    str(item),
+                    "Cada elemento de 'Operaciones' debe ser un objeto entre {}.",
+                    tok_item.fila,
+                    tok_item.columna,
+                )
+                continue
+
+            res, arbol, nombre_op, txt_ops = self._evaluar_operacion(item, tok_item)
+            self.resultados.append(
+                ResultadoOperacion(
+                    numero=len(self.resultados) + 1,
                     operacion=nombre_op,
-                    operandos_str=operandos_desc,
-                    resultado_str="Error",
-                    estado="Error",
-                    arbol=None
+                    operandos_texto=txt_ops,
+                    resultado=res,
+                    estado="Correcta" if res is not None else "Error",
+                    arbol=arbol,
                 )
             )
 
-    def _describir_operandos(self, op_dict):
-        partes = []
-        for k in ("Valor1", "Valor2"):
-            if k in op_dict:
-                tipo, val, _ = op_dict[k]
-                if tipo == "NUM":
-                    partes.append(f"{k}={val}")
-                elif tipo == "SUB" and isinstance(val, dict):
-                    sub_nom = val.get("Operacion", "SubOp")
-                    partes.append(f"{k}={sub_nom}(...)")
-        return ", ".join(partes) if partes else "N/A"
-
-    def _evaluar_nodo(self, op_dict):
-        if not isinstance(op_dict, dict):
-            return None, "Estructura de operación inválida."
-
-        op = op_dict.get("Operacion")
-        fila = op_dict.get("_fila", 1)
-        col = op_dict.get("_columna", 1)
-        op_tok = op_dict.get("_op_tok")
-        if op_tok:
-            fila, col = op_tok.fila, op_tok.columna
-
-        if not op:
-            return None, "Falta la clave 'Operacion'."
-
-        tiene_v1 = "Valor1" in op_dict
-        tiene_v2 = "Valor2" in op_dict
-
-        if op in self.OPERACIONES_BINARIAS:
-            if not tiene_v1 or not tiene_v2:
-                msg = f"La operación binaria '{op}' requiere exactamente Valor1 y Valor2."
-                self.errores.append(ErrorAnalizador("Estructura", op, msg, fila, col))
-                return None, msg
-        elif op in self.OPERACIONES_UNARIAS:
-            if not tiene_v1 or tiene_v2:
-                msg = f"La operación unaria '{op}' requiere únicamente Valor1."
-                self.errores.append(ErrorAnalizador("Estructura", op, msg, fila, col))
-                return None, msg
-
-        nodo_izq, val1, err1 = self._resolver_operando(op_dict["Valor1"])
-        if err1:
-            return None, err1
-
-        nodo_der, val2 = None, None
-        if op in self.OPERACIONES_BINARIAS:
-            nodo_der, val2, err2 = self._resolver_operando(op_dict["Valor2"])
-            if err2:
-                return None, err2
-
-        resultado, err_mat = self._calcular(op, val1, val2, fila, col)
-        if err_mat:
-            return None, err_mat
-
-        nodo_actual = NodoOperacion(
-            etiqueta=op,
-            valor_calculado=resultado,
-            es_hoja=False,
-            izq=nodo_izq,
-            der=nodo_der
-        )
-        return nodo_actual, None
-
-    def _resolver_operando(self, tupla_val):
-        tipo, contenido, tok = tupla_val
-        if tipo == "NUM":
-            return NodoOperacion(etiqueta=str(contenido), valor_calculado=contenido, es_hoja=True), contenido, None
-        elif tipo == "SUB":
-            nodo_sub, err = self._evaluar_nodo(contenido)
-            if err:
-                return None, None, err
-            return nodo_sub, nodo_sub.valor_calculado, None
-        return None, None, "Operando inválido."
-
-    def _calcular(self, op, v1, v2, fila, col):
-        try:
-            if op == "SUMA":
-                return v1 + v2, None
-            elif op == "RESTA":
-                return v1 - v2, None
-            elif op == "MULTIPLICACION":
-                return v1 * v2, None
-            elif op == "DIVISION":
-                if v2 == 0:
-                    msg = "División entre cero no permitida."
-                    self.errores.append(ErrorAnalizador("Matemático", op, msg, fila, col))
-                    return None, msg
-                return v1 / v2, None
-            elif op == "MOD":
-                if v2 == 0:
-                    msg = "Módulo entre cero no permitido."
-                    self.errores.append(ErrorAnalizador("Matemático", op, msg, fila, col))
-                    return None, msg
-                return v1 % v2, None
-            elif op == "POTENCIA":
-                return math.pow(v1, v2), None
-            elif op == "RAIZ":
-                if not isinstance(v2, int) or v2 <= 0:
-                    msg = f"El índice de RAIZ (Valor2={v2}) debe ser un entero positivo."
-                    self.errores.append(ErrorAnalizador("Matemático", op, msg, fila, col))
-                    return None, msg
-                if v2 % 2 == 0 and v1 < 0:
-                    msg = f"Raíz de índice par ({v2}) de número negativo ({v1}) no produce resultado real."
-                    self.errores.append(ErrorAnalizador("Matemático", op, msg, fila, col))
-                    return None, msg
-                if v1 < 0:
-                    return -((-v1) ** (1.0 / v2)), None
-                return v1 ** (1.0 / v2), None
-            elif op == "INVERSO":
-                if v1 == 0:
-                    msg = "El inverso de cero (1/0) no está definido."
-                    self.errores.append(ErrorAnalizador("Matemático", op, msg, fila, col))
-                    return None, msg
-                return 1.0 / v1, None
-            elif op == "SENO":
-                return math.sin(math.radians(v1)), None
-            elif op == "COSENO":
-                return math.cos(math.radians(v1)), None
-            elif op == "TANGENTE":
-
-                if abs((v1 - 90) % 180) < 1e-9:
-                    msg = f"La tangente es indefinida para el ángulo {v1}° (90 + 180k)."
-                    self.errores.append(ErrorAnalizador("Matemático", op, msg, fila, col))
-                    return None, msg
-                return math.tan(math.radians(v1)), None
-        except Exception as exc:
-            msg = f"Error aritmético ejecutando {op}: {exc}"
-            self.errores.append(ErrorAnalizador("Matemático", op, msg, fila, col))
-            return None, msg
-
-        return None, "Operación desconocida."
+        return self.resultados, self.errores, self.estilos

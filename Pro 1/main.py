@@ -1,95 +1,121 @@
 import os
 import webbrowser
 import tkinter as tk
-from tkinter import filedialog, messagebox, scrolledtext
+from tkinter import filedialog, messagebox, scrolledtext, ttk
 
-from lexer import AnalizadorLexico
-from parser_eval import AnalizadorEstructuraYEvaluador
-from reporter import GeneradorReportes
+from lexer import LexerLSON
+from parser_eval import ParserEvaluadorLSON
+from reporter import generar_reportes
+
 
 CARNET = "202300379"
-NOMBRE_ESTUDIANTE = "Mónica Sofia Boche Figueroa"
+NOMBRE_ESTUDIANTE = "Mónica Sofia Boche Figueroa"  
 CURSO = "Lenguajes Formales y de Programación"
+SECCION = "Diciembre 2026"
+PDF_MANUAL_USUARIO = "Manual_de_Usuario_202300379.pdf"
+PDF_MANUAL_TECNICO = "Manual_Tecnico_202300379.pdf"
 
-class AplicacionLSON:
-    def __init__(self, root):
-        self.root = root
-        self.root.title(f"Analizador Léxico LSON - Carné {CARNET}")
-        self.root.geometry("950x650")
+
+class AppLSON(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title(f"Proyecto 1 - Analizador Léxico LSON ({CARNET})")
+        self.geometry("980x660")
+        self.minsize(780, 520)
 
         self.archivo_actual = None
         self.ultimos_errores = []
+        self.dir_base = os.path.dirname(os.path.abspath(__file__))
 
         self._crear_menu()
-        self._crear_widgets()
+        self._crear_ui()
 
     def _crear_menu(self):
-        barra_menu = tk.Menu(self.root)
+        barra = tk.Menu(self)
 
-        menu_archivo = tk.Menu(barra_menu, tearoff=0)
+        menu_archivo = tk.Menu(barra, tearoff=0)
         menu_archivo.add_command(label="Abrir", command=self.abrir_archivo)
         menu_archivo.add_command(label="Guardar", command=self.guardar_archivo)
         menu_archivo.add_command(label="Guardar como", command=self.guardar_como)
         menu_archivo.add_separator()
-        menu_archivo.add_command(label="Analizar", command=self.analizar_contenido)
+        menu_archivo.add_command(label="Analizar", command=self.analizar)
         menu_archivo.add_command(label="Errores", command=self.mostrar_errores)
         menu_archivo.add_separator()
-        menu_archivo.add_command(label="Salir", command=self.root.quit)
-        barra_menu.add_cascade(label="Archivo", menu=menu_archivo)
+        menu_archivo.add_command(label="Salir", command=self.destroy)
+        barra.add_cascade(label="Archivo", menu=menu_archivo)
 
-        menu_ayuda = tk.Menu(barra_menu, tearoff=0)
-        menu_ayuda.add_command(label="Manual de Usuario", command=lambda: self.abrir_manual("Manual_Usuario.pdf"))
-        menu_ayuda.add_command(label="Manual Técnico", command=lambda: self.abrir_manual("Manual_Tecnico.pdf"))
+        menu_ayuda = tk.Menu(barra, tearoff=0)
+        menu_ayuda.add_command(
+            label="Manual de Usuario",
+            command=lambda: self.abrir_manual(PDF_MANUAL_USUARIO),
+        )
+        menu_ayuda.add_command(
+            label="Manual Técnico",
+            command=lambda: self.abrir_manual(PDF_MANUAL_TECNICO),
+        )
         menu_ayuda.add_separator()
         menu_ayuda.add_command(label="Temas de Ayuda", command=self.mostrar_acerca_de)
-        barra_menu.add_cascade(label="Ayuda", menu=menu_ayuda)
+        barra.add_cascade(label="Ayuda", menu=menu_ayuda)
 
-        self.root.config(menu=barra_menu)
+        self.config(menu=barra)
 
-    def _crear_widgets(self):
-        frame_top = tk.Frame(self.root, pady=6, padx=10, bg="#e8eaf6")
-        frame_top.pack(fill=tk.X)
+    def _crear_ui(self):
+        toolbar = ttk.Frame(self, padding=6)
+        toolbar.pack(fill=tk.X)
 
-        tk.Button(frame_top, text="Abrir (.lson)", command=self.abrir_archivo, bg="#3949ab", fg="white").pack(side=tk.LEFT, padx=4)
-        tk.Button(frame_top, text="Guardar", command=self.guardar_archivo, bg="#3949ab", fg="white").pack(side=tk.LEFT, padx=4)
-        tk.Button(frame_top, text="▶ Analizar", command=self.analizar_contenido, bg="#2e7d32", fg="white", font=("Arial", 10, "bold")).pack(side=tk.LEFT, padx=12)
-        tk.Button(frame_top, text="Ver Errores", command=self.mostrar_errores, bg="#c62828", fg="white").pack(side=tk.LEFT, padx=4)
+        ttk.Button(toolbar, text="Abrir .lson", command=self.abrir_archivo).pack(
+            side=tk.LEFT, padx=3
+        )
+        ttk.Button(toolbar, text="Guardar", command=self.guardar_archivo).pack(
+            side=tk.LEFT, padx=3
+        )
+        ttk.Button(toolbar, text="▶ Analizar", command=self.analizar).pack(
+            side=tk.LEFT, padx=8
+        )
+        ttk.Button(toolbar, text="Ver Errores", command=self.mostrar_errores).pack(
+            side=tk.LEFT, padx=3
+        )
 
-        self.lbl_archivo = tk.Label(frame_top, text="Archivo: Nuevo (sin guardar)", bg="#e8eaf6", fg="#1a237e")
+        self.lbl_archivo = ttk.Label(toolbar, text="Archivo: (Sin título)")
         self.lbl_archivo.pack(side=tk.RIGHT, padx=6)
 
-        paned = tk.PanedWindow(self.root, orient=tk.VERTICAL)
-        paned.pack(fill=tk.BOTH, expand=True, padx=10, pady=8)
+        panel = ttk.PanedWindow(self, orient=tk.VERTICAL)
+        panel.pack(fill=tk.BOTH, expand=True, padx=8, pady=(0, 8))
 
-        frame_editor = tk.LabelFrame(paned, text="Editor de código LSON")
-        self.editor = scrolledtext.ScrolledText(frame_editor, font=("Consolas", 11), undo=True)
+        frame_editor = ttk.LabelFrame(panel, text="Editor LSON", padding=4)
+        self.editor = scrolledtext.ScrolledText(
+            frame_editor, font=("Consolas", 11), undo=True
+        )
         self.editor.pack(fill=tk.BOTH, expand=True)
-        paned.add(frame_editor, height=400)
+        panel.add(frame_editor, weight=3)
 
-        frame_consola = tk.LabelFrame(paned, text="Consola de resultados y estado")
-        self.consola = scrolledtext.ScrolledText(frame_consola, font=("Consolas", 10), bg="#1e1e1e", fg="#d4d4d4", state=tk.DISABLED)
+        frame_consola = ttk.LabelFrame(panel, text="Consola de salida", padding=4)
+        self.consola = scrolledtext.ScrolledText(
+            frame_consola, font=("Consolas", 10), height=9, state=tk.DISABLED
+        )
         self.consola.pack(fill=tk.BOTH, expand=True)
-        paned.add(frame_consola, height=180)
+        panel.add(frame_consola, weight=1)
 
-    def _escribir_consola(self, mensaje):
+    def _escribir_consola(self, texto: str):
         self.consola.config(state=tk.NORMAL)
         self.consola.delete("1.0", tk.END)
-        self.consola.insert(tk.END, mensaje)
+        self.consola.insert(tk.END, texto)
         self.consola.config(state=tk.DISABLED)
 
     def abrir_archivo(self):
         ruta = filedialog.askopenfilename(
-            title="Seleccionar archivo LSON",
-            filetypes=[("Archivos LSON", "*.lson"), ("Todos los archivos", "*.*")]
+            title="Abrir archivo LSON",
+            filetypes=[("Archivos LSON", "*.lson"), ("Todos los archivos", "*.*")],
         )
-        if ruta:
-            with open(ruta, "r", encoding="utf-8") as f:
-                contenido = f.read()
-            self.editor.delete("1.0", tk.END)
-            self.editor.insert(tk.END, contenido)
-            self.archivo_actual = ruta
-            self.lbl_archivo.config(text=f"Archivo: {os.path.basename(ruta)}")
-            self._escribir_consola(f"Archivo cargado correctamente: {ruta}\n")
+        if not ruta:
+            return
+        with open(ruta, "r", encoding="utf-8") as f:
+            contenido = f.read()
+        self.editor.delete("1.0", tk.END)
+        self.editor.insert("1.0", contenido)
+        self.archivo_actual = ruta
+        self.lbl_archivo.config(text=f"Archivo: {os.path.basename(ruta)}")
+        self._escribir_consola(f"Archivo cargado: {ruta}")
 
     def guardar_archivo(self):
         if not self.archivo_actual:
@@ -97,93 +123,107 @@ class AplicacionLSON:
             return
         with open(self.archivo_actual, "w", encoding="utf-8") as f:
             f.write(self.editor.get("1.0", tk.END))
-        messagebox.showinfo("Guardar", "Archivo guardado exitosamente.")
+        self._escribir_consola(f"Archivo guardado: {self.archivo_actual}")
 
     def guardar_como(self):
         ruta = filedialog.asksaveasfilename(
-            title="Guardar archivo LSON como",
+            title="Guardar archivo LSON como...",
             defaultextension=".lson",
-            filetypes=[("Archivos LSON", "*.lson"), ("Todos los archivos", "*.*")]
+            filetypes=[("Archivos LSON", "*.lson"), ("Todos los archivos", "*.*")],
         )
-        if ruta:
-            self.archivo_actual = ruta
-            self.guardar_archivo()
-            self.lbl_archivo.config(text=f"Archivo: {os.path.basename(ruta)}")
+        if not ruta:
+            return
+        self.archivo_actual = ruta
+        self.lbl_archivo.config(text=f"Archivo: {os.path.basename(ruta)}")
+        self.guardar_archivo()
 
-    def analizar_contenido(self):
-        codigo = self.editor.get("1.0", tk.END).strip()
-        if not codigo:
-            messagebox.showwarning("Advertencia", "El editor está vacío. Escribe o abre un archivo LSON.")
+    def analizar(self):
+        codigo = self.editor.get("1.0", tk.END)
+        if not codigo.strip():
+            messagebox.showwarning("Editor vacío", "Escribe o abre un archivo .lson primero.")
             return
 
-        lexer = AnalizadorLexico(codigo)
-        tokens, errores_lexicos = lexer.analizar()
+        lexer = LexerLSON(codigo)
+        tokens, errores_lex = lexer.analizar()
 
-        evaluador = AnalizadorEstructuraYEvaluador(tokens, errores_lexicos)
-        operaciones, estilo, todos_errores = evaluador.analizar_y_evaluar()
-        self.ultimos_errores = todos_errores
+        parser_eval = ParserEvaluadorLSON(tokens, errores_lex)
+        resultados, errores_totales, estilos = parser_eval.ejecutar()
+        self.ultimos_errores = errores_totales
 
-        carpeta = os.path.dirname(self.archivo_actual) if self.archivo_actual else os.getcwd()
-        generador = GeneradorReportes(CARNET)
-        ruta_json = generador.generar_json_errores(todos_errores, carpeta)
-        ruta_html = generador.generar_html_resultados(tokens, todos_errores, operaciones, estilo, carpeta)
+        ruta_html, ruta_json = generar_reportes(
+            tokens=tokens,
+            errores=errores_totales,
+            resultados=resultados,
+            estilos=estilos,
+            carnet=CARNET,
+            directorio_salida=self.dir_base,
+        )
 
         resumen = [
-            f"=== ANÁLISIS COMPLETADO ===",
+            f"Análisis completado.",
             f"Tokens reconocidos: {len(tokens)}",
-            f"Operaciones procesadas: {len(operaciones)}",
-            f"Errores detectados: {len(todos_errores)}",
-            f"Archivo JSON de errores: {ruta_json}",
-            f"Reporte HTML y árboles: {ruta_html}\n",
-            "--- Resumen de Operaciones ---"
+            f"Operaciones procesadas: {len(resultados)}",
+            f"Errores totales: {len(errores_totales)}",
+            f"HTML generado: {ruta_html}",
+            f"JSON generado: {ruta_json}",
         ]
-        for op in operaciones:
-            resumen.append(f"  #{op.numero} {op.operacion} ({op.operandos_str}) => {op.resultado_str} [{op.estado}]")
-
         self._escribir_consola("\n".join(resumen))
+
         webbrowser.open(f"file://{os.path.abspath(ruta_html)}")
 
     def mostrar_errores(self):
         if not self.ultimos_errores:
-            messagebox.showinfo("Errores", "No hay errores registrados (o aún no se ha ejecutado un análisis).")
+            messagebox.showinfo("Errores", "No hay errores registrados en el último análisis.")
             return
 
-        ventana = tk.Toplevel(self.root)
-        ventana.title("Errores Detectados")
-        ventana.geometry("720x400")
+        ventana = tk.Toplevel(self)
+        ventana.title("Errores del último análisis")
+        ventana.geometry("820x360")
 
-        txt = scrolledtext.ScrolledText(ventana, font=("Consolas", 10))
-        txt.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        cols = ("No.", "Categoría", "Lexema", "Descripción", "Fila", "Columna")
+        tabla = ttk.Treeview(ventana, columns=cols, show="headings")
+        for c in cols:
+            tabla.heading(c, text=c)
+        tabla.column("No.", width=45, anchor=tk.CENTER)
+        tabla.column("Categoría", width=100, anchor=tk.CENTER)
+        tabla.column("Lexema", width=120)
+        tabla.column("Descripción", width=390)
+        tabla.column("Fila", width=55, anchor=tk.CENTER)
+        tabla.column("Columna", width=65, anchor=tk.CENTER)
 
-        for idx, err in enumerate(self.ultimos_errores, start=1):
-            txt.insert(
+        for e in self.ultimos_errores:
+            tabla.insert(
+                "",
                 tk.END,
-                f"{idx}. [{err.categoria}] Fila {err.fila}, Col {err.columna} | Lexema: {err.lexema}\n"
-                f"   Descripción: {err.descripcion}\n\n"
+                values=(e.numero, e.categoria, e.lexema, e.descripcion, e.fila, e.columna),
             )
-        txt.config(state=tk.DISABLED)
 
-    def abrir_manual(self, nombre_pdf):
-        if os.path.exists(nombre_pdf):
-            webbrowser.open(f"file://{os.path.abspath(nombre_pdf)}")
-        else:
-            messagebox.showinfo(
-                "Documentación",
-                f"Coloca el archivo '{nombre_pdf}' en la carpeta raíz del proyecto para abrirlo desde aquí."
+        scroll = ttk.Scrollbar(ventana, orient=tk.VERTICAL, command=tabla.yview)
+        tabla.configure(yscrollcommand=scroll.set)
+        tabla.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        scroll.pack(side=tk.RIGHT, fill=tk.Y)
+
+    def abrir_manual(self, nombre_pdf: str):
+        ruta_pdf = os.path.join(self.dir_base, nombre_pdf)
+        if not os.path.exists(ruta_pdf):
+            messagebox.showwarning(
+                "Manual no encontrado",
+                f"No se encontró el archivo:\n{ruta_pdf}\n\nColoca el PDF en la carpeta Pro 1.",
             )
+            return
+        os.startfile(ruta_pdf) if os.name == "nt" else webbrowser.open(f"file://{ruta_pdf}")
 
     def mostrar_acerca_de(self):
         messagebox.showinfo(
             "Temas de Ayuda",
-            f"Proyecto 1: Analizador Léxico en LSON\n"
-            f"Curso: {CURSO}\n"
             f"Estudiante: {NOMBRE_ESTUDIANTE}\n"
             f"Carné: {CARNET}\n"
-            f"Universidad de San Carlos de Guatemala - FIUSAC"
+            f"Curso: {CURSO}\n"
+            f"Período: {SECCION}\n\n"
+            "Proyecto 1: Analizador Léxico en LSON",
         )
 
 
 if __name__ == "__main__":
-    root = tk.Tk()
-    app = AplicacionLSON(root)
-    root.mainloop()
+    app = AppLSON()
+    app.mainloop()
