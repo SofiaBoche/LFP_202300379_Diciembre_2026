@@ -1,0 +1,47 @@
+ORGANIZACION org_soporte {
+    nombre: "Soporte Técnico";
+}
+
+ORGANIZACION org_calidad {
+    nombre: "Control de Calidad";
+}
+
+AGENTE lider_soporte {
+    nombre: "Líder Soporte";
+    rol: "Coordinar tickets";
+    objetivo: "Resolver incidencias críticas";
+    organizacion: org_soporte;
+}
+
+AGENTE analista_n1 {
+    nombre: "Analista N1";
+    rol: "Atender consultas";
+    objetivo: "Responder preguntas frecuentes";
+    organizacion: org_soporte;
+}
+
+AGENTE auditor {
+    nombre: "Auditor QA";
+    rol: "Revisar respuestas";
+    objetivo: "Asegurar calidad en el servicio";
+    organizacion: org_calidad;
+}
+
+SUPERVISA lider_soporte -> analista_n1;
+COMUNICA analista_n1 -> auditor;
+COMUNICA auditor -> analista_n1;
+
+TAREA ticket_101 {
+    descripcion: "Revisar acceso al sistema";
+    asignada_a: analista_n1;
+}
+
+TAREA ticket_102 {
+    descripcion: "Actualizar guía de usuario";
+    asignada_a: analista_n1;
+}
+
+TAREA auditoria_q4 {
+    descripcion: "Evaluar métricas de respuesta";
+    asignada_a: auditor;
+}

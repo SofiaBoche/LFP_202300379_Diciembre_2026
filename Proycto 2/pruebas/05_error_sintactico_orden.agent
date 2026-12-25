@@ -1,0 +1,10 @@
+AGENTE a1 {
+    nombre: "Agente 1";
+    rol: "Rol";
+    objetivo: "Objetivo";
+    organizacion: org_a;
+}
+
+ORGANIZACION org_a {
+    nombre: "Organización A";
+}

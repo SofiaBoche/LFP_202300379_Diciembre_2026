@@ -1,0 +1,30 @@
+digraph OrganizacionesAgentes {
+    rankdir=TB;
+    compound=true;
+    fontname="Arial";
+    node [shape=box, style="rounded,filled", fillcolor="#EBF5FB", color="#2E86C1", fontname="Arial"];
+    edge [fontname="Arial"];
+
+    subgraph cluster_org_lfp {
+        label="Apoyo académico\n(org_lfp)";
+        style="rounded,filled";
+        color="#1F618D";
+        fillcolor="#F8F9F9";
+        "coordinador" [label="Coordinador\n[coordinador]\nRol: Distribuir solicitudes"];
+        "investigador" [label="Investigador\n[investigador]\nRol: Buscar fuentes"];
+    }
+
+    "coordinador" -> "investigador" [style=solid, color="#1B4F72", penwidth=1.8, arrowhead=normal];
+    "investigador" -> "coordinador" [style=dashed, color="#D35400", penwidth=1.5, arrowhead=open];
+
+    subgraph cluster_leyenda {
+        label="Leyenda";
+        style="rounded";
+        color="#7F8C8D";
+        node [shape=point, width=0.01, style=invis];
+        sup_a [label=""]; sup_b [label=""];
+        com_a [label=""]; com_b [label=""];
+        sup_a -> sup_b [label=" Supervisión (sólida)", style=solid, color="#1B4F72", penwidth=1.8];
+        com_a -> com_b [label=" Comunicación (punteada)", style=dashed, color="#D35400", penwidth=1.5, arrowhead=open];
+    }
+}

@@ -1,0 +1,28 @@
+ORGANIZACION org_a {
+    nombre: "Org A";
+}
+
+ORGANIZACION org_a {
+    nombre: "Org A duplicada";
+}
+
+AGENTE a1 {
+    nombre: "Agente 1";
+    rol: "Rol";
+    objetivo: "Objetivo";
+    organizacion: org_no_existe;
+}
+
+AGENTE a1 {
+    nombre: "Agente 1 duplicado";
+    rol: "Rol";
+    objetivo: "Objetivo";
+    organizacion: org_a;
+}
+
+SUPERVISA a1 -> fantasma;
+
+TAREA t1 {
+    descripcion: "Tarea huérfana";
+    asignada_a: nadie;
+}

@@ -1,0 +1,29 @@
+ORGANIZACION org_a {
+    nombre: "Org A";
+}
+
+AGENTE a1 {
+    nombre: "A1";
+    rol: "R";
+    objetivo: "O";
+    organizacion: org_a;
+}
+
+AGENTE a2 {
+    nombre: "A2";
+    rol: "R";
+    objetivo: "O";
+    organizacion: org_a;
+}
+
+AGENTE a3 {
+    nombre: "A3";
+    rol: "R";
+    objetivo: "O";
+    organizacion: org_a;
+}
+
+SUPERVISA a1 -> a2;
+SUPERVISA a2 -> a3;
+SUPERVISA a3 -> a1;
+SUPERVISA a2 -> a1;

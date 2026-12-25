@@ -1,0 +1,65 @@
+[
+    {
+        "categoria": "Sintáctico",
+        "lexema": "ORGANIZACION",
+        "descripcion": "Declaración fuera de orden o token inesperado 'ORGANIZACION'. El orden obligatorio es: ORGANIZACION -> AGENTE -> SUPERVISA/COMUNICA -> TAREA.",
+        "fila": 8,
+        "columna": 1
+    },
+    {
+        "categoria": "Sintáctico",
+        "lexema": "org_a",
+        "descripcion": "Declaración fuera de orden o token inesperado 'org_a'. El orden obligatorio es: ORGANIZACION -> AGENTE -> SUPERVISA/COMUNICA -> TAREA.",
+        "fila": 8,
+        "columna": 14
+    },
+    {
+        "categoria": "Sintáctico",
+        "lexema": "{",
+        "descripcion": "Declaración fuera de orden o token inesperado '{'. El orden obligatorio es: ORGANIZACION -> AGENTE -> SUPERVISA/COMUNICA -> TAREA.",
+        "fila": 8,
+        "columna": 20
+    },
+    {
+        "categoria": "Sintáctico",
+        "lexema": "nombre",
+        "descripcion": "Declaración fuera de orden o token inesperado 'nombre'. El orden obligatorio es: ORGANIZACION -> AGENTE -> SUPERVISA/COMUNICA -> TAREA.",
+        "fila": 9,
+        "columna": 5
+    },
+    {
+        "categoria": "Sintáctico",
+        "lexema": ":",
+        "descripcion": "Declaración fuera de orden o token inesperado ':'. El orden obligatorio es: ORGANIZACION -> AGENTE -> SUPERVISA/COMUNICA -> TAREA.",
+        "fila": 9,
+        "columna": 11
+    },
+    {
+        "categoria": "Sintáctico",
+        "lexema": "\"Organización A\"",
+        "descripcion": "Declaración fuera de orden o token inesperado '\"Organización A\"'. El orden obligatorio es: ORGANIZACION -> AGENTE -> SUPERVISA/COMUNICA -> TAREA.",
+        "fila": 9,
+        "columna": 13
+    },
+    {
+        "categoria": "Sintáctico",
+        "lexema": ";",
+        "descripcion": "Declaración fuera de orden o token inesperado ';'. El orden obligatorio es: ORGANIZACION -> AGENTE -> SUPERVISA/COMUNICA -> TAREA.",
+        "fila": 9,
+        "columna": 29
+    },
+    {
+        "categoria": "Sintáctico",
+        "lexema": "}",
+        "descripcion": "Declaración fuera de orden o token inesperado '}'. El orden obligatorio es: ORGANIZACION -> AGENTE -> SUPERVISA/COMUNICA -> TAREA.",
+        "fila": 10,
+        "columna": 1
+    },
+    {
+        "categoria": "Consistencia",
+        "lexema": "org_a",
+        "descripcion": "El agente 'a1' referencia una organización no declarada: 'org_a'.",
+        "fila": 1,
+        "columna": 1
+    }
+]

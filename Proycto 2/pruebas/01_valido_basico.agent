@@ -1,0 +1,25 @@
+ORGANIZACION org_lfp {
+    nombre: "Apoyo académico";
+}
+
+AGENTE coordinador {
+    nombre: "Coordinador";
+    rol: "Distribuir solicitudes";
+    objetivo: "Asignar cada solicitud al agente adecuado";
+    organizacion: org_lfp;
+}
+
+AGENTE investigador {
+    nombre: "Investigador";
+    rol: "Buscar fuentes";
+    objetivo: "Preparar información verificable";
+    organizacion: org_lfp;
+}
+
+SUPERVISA coordinador -> investigador;
+COMUNICA investigador -> coordinador;
+
+TAREA buscar_fuentes {
+    descripcion: "Reunir referencias para una consulta";
+    asignada_a: investigador;
+}
